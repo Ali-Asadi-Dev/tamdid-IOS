@@ -88,4 +88,45 @@ struct AppModelTests {
         try await Task.sleep(for: .milliseconds(200))
         #expect(spy.count == 2)
     }
+
+    @Test func failedWriteKeepsThePreviousSnapshotUntilRetry() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = FileStore(url: directory.appendingPathComponent("data.json"))
+        let spy = SpyReminders()
+        let model = AppModel(store: store, catalog: ServiceCatalog(services: []), reminders: spy)
+        model.load(defaultLanguage: .english)
+        let before = model.data
+        let plan = SampleData.english.subscriptions[0]
+        #expect(!model.save(plan))
+        #expect(model.lastError != nil)
+        #expect(!model.restore(SampleData.english))
+        #expect(model.data == before)
+        #expect(try store.load() == nil)
+
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        #expect(model.save(plan))
+        #expect(model.lastError == nil)
+        #expect(model.subscriptions == [plan])
+        #expect(try store.load() == model.data)
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(spy.count == 2) // Initial load and one successful save.
+    }
+
+    @Test func newerSchemaSurvivesFailedLoadAndBlockedEdits() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let bytes = Data(#"{"schemaVersion":99999}"#.utf8)
+        try bytes.write(to: url)
+        let model = makeModel(store: FileStore(url: url))
+        model.load(defaultLanguage: .english)
+        #expect(!model.isLoaded)
+        #expect(model.lastError != nil)
+        #expect(!model.delete(id: model.subscriptions[0].id))
+        #expect(try Data(contentsOf: url) == bytes)
+        try FileStore(url: url).save(SampleData.english)
+        model.load(defaultLanguage: .english)
+        #expect(model.isLoaded)
+        #expect(model.lastError == nil)
+    }
 }
