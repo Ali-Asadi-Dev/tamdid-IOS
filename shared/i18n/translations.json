@@ -85,6 +85,12 @@
       "tr": "Atla",
       "de": "Überspringen"
     },
+    "Retry": {
+      "fa": "تلاش دوباره",
+      "ar": "إعادة المحاولة",
+      "tr": "Tekrar dene",
+      "de": "Erneut versuchen"
+    },
     "Done": {
       "fa": "تمام",
       "ar": "تم",
