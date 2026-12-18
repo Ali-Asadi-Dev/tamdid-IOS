@@ -109,9 +109,10 @@ struct SettingsView: View {
         }
         .alert("Replace your data?", isPresented: Binding(get: { pendingImport != nil }, set: { if !$0 { pendingImport = nil } })) {
             Button("Restore from backup", role: .destructive) {
-                if let pendingImport { model.restore(pendingImport) }
+                if let backup = pendingImport, model.restore(backup) {
+                    message = "Backup restored"
+                }
                 pendingImport = nil
-                message = "Backup restored"
             }
             Button("Cancel", role: .cancel) { pendingImport = nil }
         } message: {
