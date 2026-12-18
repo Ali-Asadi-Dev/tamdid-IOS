@@ -33,8 +33,8 @@ extension AppModel {
             if arguments.contains("-dark") { data.settings.theme = .dark }
             return AppModel(store: nil, catalog: catalog, reminders: NoReminders(), initialData: data, clock: { today })
         }
-        let store = try? FileStore.applicationSupport()
-        return AppModel(store: store, catalog: catalog, reminders: NotificationReminderScheduler())
+        return AppModel(store: nil, openStore: FileStore.applicationSupport,
+                        catalog: catalog, reminders: NotificationReminderScheduler())
     }
 }
 
@@ -46,7 +46,17 @@ struct RootView: View {
         let format = AppFormat(language: .current, calendar: model.settings.calendar, today: model.today)
         Group {
             if !model.isLoaded {
-                Color(.systemGroupedBackground).ignoresSafeArea()
+                if let error = model.lastError {
+                    ContentUnavailableView {
+                        Label("Tamdid", systemImage: "externaldrive.badge.exclamationmark")
+                    } description: {
+                        Text(verbatim: error)
+                    } actions: {
+                        Button("Retry") { model.load(defaultLanguage: .current) }
+                    }
+                } else {
+                    ProgressView()
+                }
             } else if !model.settings.hasCompletedOnboarding {
                 OnboardingView()
             } else {
@@ -56,6 +66,12 @@ struct RootView: View {
         .environment(\.appFormat, format)
         .preferredColorScheme(model.settings.theme.colorScheme)
         .tint(Palette.brand)
+        .alert(model.lastError ?? "", isPresented: Binding(
+            get: { model.isLoaded && model.lastError != nil },
+            set: { if !$0 && model.isLoaded { model.lastError = nil } }
+        )) {
+            Button("Done", role: .cancel) {}
+        }
     }
 }
 

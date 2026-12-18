@@ -14,23 +14,26 @@ final class AppModel {
     var lastError: String?
 
     let catalog: ServiceCatalog
-    private let store: FileStore?
+    private var store: FileStore?
+    private let openStore: (() throws -> FileStore)?
     private let reminders: ReminderScheduling
     private let clock: () -> CivilDate
 
     init(
         store: FileStore?,
+        openStore: (() throws -> FileStore)? = nil,
         catalog: ServiceCatalog,
         reminders: ReminderScheduling,
         initialData: AppData = AppData(),
         clock: @escaping () -> CivilDate = { CivilDate.today() }
     ) {
         self.store = store
+        self.openStore = openStore
         self.catalog = catalog
         self.reminders = reminders
         self.data = initialData
         self.clock = clock
-        if store == nil { isLoaded = true }
+        if store == nil && openStore == nil { isLoaded = true }
     }
 
     var today: CivilDate { clock() }
@@ -48,38 +51,53 @@ final class AppModel {
     // MARK: - Loading and saving
 
     func load(defaultLanguage: AppLanguage) {
-        guard !isLoaded, let store else { return }
+        guard !isLoaded else { return }
         do {
-            data = try store.load() ?? AppData(settings: .defaults(for: defaultLanguage))
+            if store == nil { store = try openStore?() }
+            guard let store else { return }
+            let defaults = AppData(settings: .defaults(for: defaultLanguage))
+            do {
+                data = try store.load() ?? defaults
+            } catch StorageError.unreadableBackup {
+                // Preserve malformed JSON before offering a fresh start.
+                let backup = store.url.deletingLastPathComponent()
+                    .appendingPathComponent("data-unreadable-\(UUID().uuidString).json")
+                try FileManager.default.moveItem(at: store.url, to: backup)
+                data = defaults
+            }
+            lastError = nil
         } catch {
-            // Never brick the app over a bad file: keep it aside and start fresh.
-            let backup = store.url.deletingLastPathComponent()
-                .appendingPathComponent("data-unreadable-\(Int(Date().timeIntervalSince1970)).json")
-            try? FileManager.default.moveItem(at: store.url, to: backup)
-            data = AppData(settings: .defaults(for: defaultLanguage))
+            // A protected or newer file may become readable later. Never overwrite it.
+            lastError = error.localizedDescription
+            return
         }
         isLoaded = true
         Task { await reminders.reschedule(data) }
     }
 
-    /// Applies a change, saves it, and refreshes reminders.
-    func update(_ change: (inout AppData) -> Void) {
+    /// Publish a snapshot and refresh reminders only after persistence succeeds.
+    @discardableResult
+    func update(_ change: (inout AppData) -> Void) -> Bool {
+        guard isLoaded else { return false }
         var next = data
         change(&next)
-        guard next != data else { return }
-        data = next
+        lastError = nil
+        guard next != data else { return true }
         do {
             try store?.save(next)
         } catch {
             lastError = error.localizedDescription
+            return false
         }
-        let snapshot = next
-        Task { await reminders.reschedule(snapshot) }
+        data = next
+        Task { [next] in await reminders.reschedule(next) }
+        return true
     }
 
     // MARK: - Intents
 
-    func save(_ subscription: Subscription) {
+    @discardableResult
+    func save(_ subscription: Subscription) -> Bool {
         update { data in
             if let index = data.subscriptions.firstIndex(where: { $0.id == subscription.id }) {
                 data.subscriptions[index] = subscription
@@ -89,7 +107,8 @@ final class AppModel {
         }
     }
 
-    func delete(id: UUID) {
+    @discardableResult
+    func delete(id: UUID) -> Bool {
         update { $0.subscriptions.removeAll { $0.id == id } }
     }
 
@@ -117,9 +136,10 @@ final class AppModel {
     }
 
     /// Replaces everything with a backup. Onboarding stays finished.
-    func restore(_ backup: AppData) {
+    @discardableResult
+    func restore(_ backup: AppData) -> Bool {
         var restored = backup
         restored.settings.hasCompletedOnboarding = true
-        update { $0 = restored }
+        return update { $0 = restored }
     }
 }
