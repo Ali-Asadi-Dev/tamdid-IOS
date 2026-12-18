@@ -121,9 +121,13 @@ private struct SetupPage: View {
         }
         .scrollContentBackground(.hidden)
         .task {
-            let status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+            let status = await Self.notificationStatus()
             notificationsAllowed = status == .authorized || status == .provisional
         }
+    }
+
+    private nonisolated static func notificationStatus() async -> UNAuthorizationStatus {
+        await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
     }
 
     // Defaults follow the app's language (e.g. Persian → toman and Solar Hijri).
