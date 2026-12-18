@@ -124,8 +124,7 @@ struct SubscriptionDetailView: View {
         }
         .confirmationDialog("Delete \(sub.name)?", isPresented: $confirmingDelete, titleVisibility: .visible) {
             Button("Delete", role: .destructive) {
-                model.delete(id: id)
-                dismiss()
+                if model.delete(id: id) { dismiss() }
             }
         } message: {
             Text("Its payment history will be removed too. This can't be undone.")

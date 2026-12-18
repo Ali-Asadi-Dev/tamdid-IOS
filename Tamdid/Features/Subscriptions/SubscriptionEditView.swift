@@ -115,6 +115,7 @@ final class SubscriptionForm {
 }
 
 struct SubscriptionEditView: View {
+    @State private var saveError: String?
     @Environment(AppModel.self) private var model
     @Environment(\.appFormat) private var format
     @Environment(\.dismiss) private var dismiss
@@ -131,6 +132,11 @@ struct SubscriptionEditView: View {
             } else {
                 ProgressView()
             }
+        }
+        .alert(saveError ?? "", isPresented: Binding(
+            get: { saveError != nil }, set: { if !$0 { saveError = nil } }
+        )) {
+            Button("Done", role: .cancel) {}
         }
         .navigationTitle(editing == nil ? "New subscription" : "Edit subscription")
         .navigationBarTitleDisplayMode(.inline)
@@ -159,7 +165,12 @@ struct SubscriptionEditView: View {
 
     private func save() {
         guard let form, let sub = form.build(today: format.today) else { return }
-        model.save(sub)
+        guard model.save(sub) else {
+            // Present the error on this sheet and keep the draft available for retry.
+            saveError = model.lastError
+            model.lastError = nil
+            return
+        }
         onSaved?(sub.id)
         dismiss()
     }
