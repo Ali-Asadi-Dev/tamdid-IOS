@@ -6,6 +6,7 @@ final class ScreenshotTests: XCTestCase {
         continueAfterFailure = false
     }
 
+    @MainActor
     private func launch(language: String, extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
         let locales = ["fa": "fa_IR", "ar": "ar_AE", "tr": "tr_TR", "de": "de_DE"]
@@ -14,6 +15,7 @@ final class ScreenshotTests: XCTestCase {
         return app
     }
 
+    @MainActor
     private func snap(_ name: String) {
         let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         attachment.name = name
@@ -21,6 +23,7 @@ final class ScreenshotTests: XCTestCase {
         add(attachment)
     }
 
+    @MainActor
     func testEnglishTour() {
         let app = launch(language: "en")
         XCTAssertTrue(app.staticTexts["monthlyTotal"].waitForExistence(timeout: 5))
@@ -36,6 +39,7 @@ final class ScreenshotTests: XCTestCase {
         tabs.element(boundBy: 4).tap(); snap("en-6-settings")
     }
 
+    @MainActor
     func testPersianTour() {
         let app = launch(language: "fa")
         XCTAssertTrue(app.staticTexts["monthlyTotal"].waitForExistence(timeout: 5))
@@ -45,6 +49,7 @@ final class ScreenshotTests: XCTestCase {
         tabs.element(boundBy: 3).tap(); snap("fa-5-insights")
     }
 
+    @MainActor
     func testOtherLanguages() {
         let expected = ["ar": "٩٤٫٧٦ دولار", "tr": "$94,76", "de": "94,76\u{00A0}$"]
         for language in ["ar", "tr", "de"] {
@@ -58,6 +63,7 @@ final class ScreenshotTests: XCTestCase {
         }
     }
 
+    @MainActor
     func testDarkMode() {
         let app = launch(language: "en", extra: ["-dark"])
         XCTAssertTrue(app.staticTexts["monthlyTotal"].waitForExistence(timeout: 5))
@@ -66,6 +72,7 @@ final class ScreenshotTests: XCTestCase {
         snap("en-dark-5-insights")
     }
 
+    @MainActor
     func testAddSubscription() {
         let app = launch(language: "en", extra: ["-empty"])
         app.buttons["add"].firstMatch.tap()
